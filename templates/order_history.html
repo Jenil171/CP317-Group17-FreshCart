@@ -90,7 +90,7 @@
             margin-bottom: 25px;
         }
 
-        /* Allow the extra navigation link */
+        /* Navigation */
         nav {
             display: flex;
             flex-wrap: wrap;
@@ -120,6 +120,85 @@
             cursor: pointer;
         }
 
+        /* New Step 15 Order Tracking */
+        .tracking-container {
+            background-color: #f7faf7;
+            border: 1px solid #d9e8d9;
+            border-radius: 8px;
+            padding: 20px;
+            margin-top: 20px;
+        }
+
+        .tracking-container h4 {
+            color: #2e7d32;
+            margin-top: 0;
+            margin-bottom: 20px;
+        }
+
+        .tracking-steps {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 8px;
+        }
+
+        .tracking-step {
+            flex: 1;
+            text-align: center;
+            position: relative;
+        }
+
+        .tracking-circle {
+            width: 40px;
+            height: 40px;
+            margin: 0 auto 10px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 50%;
+            background-color: #ddd;
+            color: #666;
+            font-weight: bold;
+            font-size: 16px;
+        }
+
+        .tracking-step.completed .tracking-circle {
+            background-color: #2e7d32;
+            color: white;
+        }
+
+        .tracking-step.current .tracking-circle {
+            background-color: #1b5e20;
+            color: white;
+            box-shadow: 0 0 0 4px #c8e6c9;
+        }
+
+        .tracking-label {
+            font-size: 13px;
+            color: #777;
+            font-weight: normal;
+        }
+
+        .tracking-step.completed .tracking-label,
+        .tracking-step.current .tracking-label {
+            color: #2e7d32;
+            font-weight: bold;
+        }
+
+        .tracking-message {
+            margin-top: 20px;
+            padding: 12px;
+            background-color: white;
+            border-radius: 5px;
+            font-size: 14px;
+            color: #444;
+        }
+
+        .tracking-error {
+            color: #c62828;
+            font-weight: bold;
+        }
+
         @media (max-width: 600px) {
             .order-history-card {
                 padding: 15px;
@@ -133,6 +212,20 @@
             .order-history-table td {
                 padding: 8px 5px;
             }
+
+            .tracking-container {
+                padding: 12px;
+            }
+
+            .tracking-circle {
+                width: 32px;
+                height: 32px;
+                font-size: 13px;
+            }
+
+            .tracking-label {
+                font-size: 11px;
+            }
         }
     </style>
 
@@ -142,7 +235,6 @@
 
     <!-- Header -->
     <header>
-
         <h1>FreshCart</h1>
 
         <nav>
@@ -187,25 +279,42 @@
             </form>
 
         </nav>
-
     </header>
 
-    <!-- Customer Orders -->
+    <!-- Order History -->
     <section class="order-history-section">
 
         <h2>My Order History</h2>
 
         <p>
             View your previous grocery orders,
-            purchased items, totals, and order status.
+            purchased items, totals, and delivery progress.
         </p>
 
         {% if orders %}
 
             {% for order in orders %}
 
+                <!-- Determine current order progress -->
+                {% set status_steps = [
+                    "Placed",
+                    "Processing",
+                    "Out for Delivery",
+                    "Delivered"
+                ] %}
+
+                {% set current_status = order.status %}
+
+                {% if current_status in status_steps %}
+                    {% set current_index =
+                        status_steps.index(current_status) %}
+                {% else %}
+                    {% set current_index = -1 %}
+                {% endif %}
+
                 <div class="order-history-card">
 
+                    <!-- Basic Order Information -->
                     <div class="order-history-header">
 
                         <div>
@@ -236,10 +345,85 @@
                         <div>
                             <p>
                                 <strong>Order Status:</strong>
+
                                 <span class="order-history-status">
-                                    {{ order.status }}
+                                    {{ current_status }}
                                 </span>
                             </p>
+                        </div>
+
+                    </div>
+
+                    <!-- Step 15 Order Tracking -->
+                    <div class="tracking-container">
+
+                        <h4>Track Your Order</h4>
+
+                        <div class="tracking-steps"
+                             aria-label="Order progress">
+
+                            {% for status in status_steps %}
+
+                                {% set step_index = loop.index0 %}
+
+                                <div class="tracking-step
+                                    {% if current_index >= 0
+                                          and step_index < current_index %}
+                                        completed
+                                    {% elif step_index == current_index %}
+                                        current
+                                    {% endif %}">
+
+                                    <div class="tracking-circle">
+                                        {% if current_index >= 0
+                                              and step_index < current_index %}
+                                            &#10003;
+                                        {% else %}
+                                            {{ loop.index }}
+                                        {% endif %}
+                                    </div>
+
+                                    <div class="tracking-label">
+                                        {{ status }}
+                                    </div>
+
+                                </div>
+
+                            {% endfor %}
+
+                        </div>
+
+                        <!-- Status Explanation -->
+                        <div class="tracking-message"
+                             role="status">
+
+                            {% if current_status == "Placed" %}
+                                Your order has been placed
+                                successfully and is waiting
+                                to be processed.
+
+                            {% elif current_status == "Processing" %}
+                                Your grocery order is currently
+                                being prepared.
+
+                            {% elif current_status == "Out for Delivery" %}
+                                Your order is on its way
+                                for delivery.
+
+                            {% elif current_status == "Delivered" %}
+                                Your grocery order has been
+                                delivered successfully.
+
+                            {% elif current_status == "Cancelled" %}
+                                <span class="tracking-error">
+                                    This order has been cancelled.
+                                </span>
+
+                            {% else %}
+                                Your current order status is:
+                                {{ current_status }}.
+                            {% endif %}
+
                         </div>
 
                     </div>
@@ -261,13 +445,9 @@
                             {% for item in order["items"] %}
 
                                 <tr>
-                                    <td>
-                                        {{ item.product_name }}
-                                    </td>
+                                    <td>{{ item.product_name }}</td>
 
-                                    <td>
-                                        {{ item.quantity }}
-                                    </td>
+                                    <td>{{ item.quantity }}</td>
 
                                     <td>
                                         ${{ "%.2f"|format(item.price) }}
@@ -297,7 +477,7 @@
 
         {% else %}
 
-            <!-- No Previous Orders -->
+            <!-- Customer Has No Orders -->
             <div class="order-history-empty">
 
                 <h3>No Orders Found</h3>
