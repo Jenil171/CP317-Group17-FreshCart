@@ -18,8 +18,7 @@ DATABASE = BASE_DIR / "freshcart.db"
 INSTANCE_DIR = BASE_DIR / "instance"
 INSTANCE_DIR.mkdir(exist_ok=True)
 
-# Keep the session key the same after Flask restarts.
-# This file must not be uploaded to GitHub.
+# Save the Flask session key between restarts
 SECRET_FILE = INSTANCE_DIR / "secret_key.txt"
 
 if not SECRET_FILE.exists():
@@ -27,79 +26,85 @@ if not SECRET_FILE.exists():
 
 app.secret_key = SECRET_FILE.read_text().strip()
 
-# Basic session settings for local development
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
-# Sample groceries - prices in Canadian dollars
-products = [
-    # Fruits
-    {"id": 1, "name": "Red Apples", "category": "Fruits", "price": 3.99},
-    {"id": 2, "name": "Bananas", "category": "Fruits", "price": 1.99},
-    {"id": 3, "name": "Oranges", "category": "Fruits", "price": 4.49},
-    {"id": 4, "name": "Strawberries", "category": "Fruits", "price": 5.99},
-    {"id": 5, "name": "Grapes", "category": "Fruits", "price": 4.99},
-    {"id": 6, "name": "Mangoes", "category": "Fruits", "price": 2.49},
 
-    # Vegetables
-    {"id": 7, "name": "Carrots", "category": "Vegetables", "price": 2.49},
-    {"id": 8, "name": "Broccoli", "category": "Vegetables", "price": 2.99},
-    {"id": 9, "name": "Potatoes", "category": "Vegetables", "price": 3.99},
-    {"id": 10, "name": "Tomatoes", "category": "Vegetables", "price": 3.49},
-    {"id": 11, "name": "Onions", "category": "Vegetables", "price": 2.99},
-    {"id": 12, "name": "Spinach", "category": "Vegetables", "price": 3.49},
+# Sample grocery products
+# Format: ID, Name, Category, Price
+sample_products = [
+    (1, "Red Apples", "Fruits", 3.99),
+    (2, "Bananas", "Fruits", 1.99),
+    (3, "Oranges", "Fruits", 4.49),
+    (4, "Strawberries", "Fruits", 5.99),
+    (5, "Grapes", "Fruits", 4.99),
+    (6, "Mangoes", "Fruits", 2.49),
 
-    # Dairy and Eggs
-    {"id": 13, "name": "Whole Milk", "category": "Dairy & Eggs", "price": 4.25},
-    {"id": 14, "name": "Cheddar Cheese", "category": "Dairy & Eggs", "price": 5.99},
-    {"id": 15, "name": "Greek Yogurt", "category": "Dairy & Eggs", "price": 4.49},
-    {"id": 16, "name": "Butter", "category": "Dairy & Eggs", "price": 5.49},
-    {"id": 17, "name": "Large Eggs", "category": "Dairy & Eggs", "price": 4.29},
-    {"id": 18, "name": "Whipping Cream", "category": "Dairy & Eggs", "price": 3.99},
+    (7, "Carrots", "Vegetables", 2.49),
+    (8, "Broccoli", "Vegetables", 2.99),
+    (9, "Potatoes", "Vegetables", 3.99),
+    (10, "Tomatoes", "Vegetables", 3.49),
+    (11, "Onions", "Vegetables", 2.99),
+    (12, "Spinach", "Vegetables", 3.49),
 
-    # Bakery
-    {"id": 19, "name": "Whole Wheat Bread", "category": "Bakery", "price": 3.49},
-    {"id": 20, "name": "Croissants", "category": "Bakery", "price": 4.99},
-    {"id": 21, "name": "Bagels", "category": "Bakery", "price": 3.99},
-    {"id": 22, "name": "Blueberry Muffins", "category": "Bakery", "price": 5.49},
-    {"id": 23, "name": "French Baguette", "category": "Bakery", "price": 2.99},
-    {"id": 24, "name": "Chocolate Cookies", "category": "Bakery", "price": 4.49},
+    (13, "Whole Milk", "Dairy & Eggs", 4.25),
+    (14, "Cheddar Cheese", "Dairy & Eggs", 5.99),
+    (15, "Greek Yogurt", "Dairy & Eggs", 4.49),
+    (16, "Butter", "Dairy & Eggs", 5.49),
+    (17, "Large Eggs", "Dairy & Eggs", 4.29),
+    (18, "Whipping Cream", "Dairy & Eggs", 3.99),
 
-    # Snacks
-    {"id": 25, "name": "Potato Chips", "category": "Snacks", "price": 2.99},
-    {"id": 26, "name": "Popcorn", "category": "Snacks", "price": 3.49},
-    {"id": 27, "name": "Milk Chocolate", "category": "Snacks", "price": 2.49},
-    {"id": 28, "name": "Granola Bars", "category": "Snacks", "price": 4.99},
-    {"id": 29, "name": "Salted Crackers", "category": "Snacks", "price": 3.29},
-    {"id": 30, "name": "Pretzels", "category": "Snacks", "price": 2.99},
+    (19, "Whole Wheat Bread", "Bakery", 3.49),
+    (20, "Croissants", "Bakery", 4.99),
+    (21, "Bagels", "Bakery", 3.99),
+    (22, "Blueberry Muffins", "Bakery", 5.49),
+    (23, "French Baguette", "Bakery", 2.99),
+    (24, "Chocolate Cookies", "Bakery", 4.49),
 
-    # Beverages
-    {"id": 31, "name": "Orange Juice", "category": "Beverages", "price": 4.99},
-    {"id": 32, "name": "Apple Juice", "category": "Beverages", "price": 3.99},
-    {"id": 33, "name": "Bottled Water", "category": "Beverages", "price": 2.99},
-    {"id": 34, "name": "Cola", "category": "Beverages", "price": 2.49},
-    {"id": 35, "name": "Iced Tea", "category": "Beverages", "price": 3.49},
-    {"id": 36, "name": "Ground Coffee", "category": "Beverages", "price": 8.99},
+    (25, "Potato Chips", "Snacks", 2.99),
+    (26, "Popcorn", "Snacks", 3.49),
+    (27, "Milk Chocolate", "Snacks", 2.49),
+    (28, "Granola Bars", "Snacks", 4.99),
+    (29, "Salted Crackers", "Snacks", 3.29),
+    (30, "Pretzels", "Snacks", 2.99),
 
-    # Frozen Foods
-    {"id": 37, "name": "Frozen Pizza", "category": "Frozen Foods", "price": 7.99},
-    {"id": 38, "name": "French Fries", "category": "Frozen Foods", "price": 4.49},
-    {"id": 39, "name": "Vanilla Ice Cream", "category": "Frozen Foods", "price": 5.99},
-    {"id": 40, "name": "Mixed Vegetables", "category": "Frozen Foods", "price": 3.99},
-    {"id": 41, "name": "Frozen Berries", "category": "Frozen Foods", "price": 6.99},
-    {"id": 42, "name": "Frozen Dumplings", "category": "Frozen Foods", "price": 7.49},
+    (31, "Orange Juice", "Beverages", 4.99),
+    (32, "Apple Juice", "Beverages", 3.99),
+    (33, "Bottled Water", "Beverages", 2.99),
+    (34, "Cola", "Beverages", 2.49),
+    (35, "Iced Tea", "Beverages", 3.49),
+    (36, "Ground Coffee", "Beverages", 8.99),
 
-    # Household Essentials
-    {"id": 43, "name": "Dish Soap", "category": "Household Essentials", "price": 3.99},
-    {"id": 44, "name": "Laundry Detergent", "category": "Household Essentials", "price": 11.99},
-    {"id": 45, "name": "Paper Towels", "category": "Household Essentials", "price": 6.99},
-    {"id": 46, "name": "Facial Tissues", "category": "Household Essentials", "price": 3.49},
-    {"id": 47, "name": "Trash Bags", "category": "Household Essentials", "price": 7.99},
-    {"id": 48, "name": "Hand Soap", "category": "Household Essentials", "price": 3.29}
+    (37, "Frozen Pizza", "Frozen Foods", 7.99),
+    (38, "French Fries", "Frozen Foods", 4.49),
+    (39, "Vanilla Ice Cream", "Frozen Foods", 5.99),
+    (40, "Mixed Vegetables", "Frozen Foods", 3.99),
+    (41, "Frozen Berries", "Frozen Foods", 6.99),
+    (42, "Frozen Dumplings", "Frozen Foods", 7.49),
+
+    (43, "Dish Soap", "Household Essentials", 3.99),
+    (44, "Laundry Detergent", "Household Essentials", 11.99),
+    (45, "Paper Towels", "Household Essentials", 6.99),
+    (46, "Facial Tissues", "Household Essentials", 3.49),
+    (47, "Trash Bags", "Household Essentials", 7.99),
+    (48, "Hand Soap", "Household Essentials", 3.29)
 ]
 
 
-# Connect to SQLite
+# Simple product descriptions for the student project
+category_descriptions = {
+    "Fruits": "Fresh fruit for everyday meals and snacks.",
+    "Vegetables": "A grocery item for preparing everyday meals.",
+    "Dairy & Eggs": "A dairy or egg product for everyday cooking.",
+    "Bakery": "A bakery item for breakfast or snacks.",
+    "Snacks": "A convenient snack to enjoy during the day.",
+    "Beverages": "A drink to enjoy with meals or snacks.",
+    "Frozen Foods": "A frozen grocery item for convenient meals.",
+    "Household Essentials": "A useful product for everyday household needs."
+}
+
+
+# Connect to the SQLite database
 def get_db():
     conn = sqlite3.connect(DATABASE)
     conn.row_factory = sqlite3.Row
@@ -107,7 +112,7 @@ def get_db():
     return conn
 
 
-# Create tables and update the existing orders table
+# Create database tables
 def setup_database():
     with get_db() as conn:
 
@@ -149,7 +154,19 @@ def setup_database():
             )
         """)
 
-        # Add customer_id if the orders table already exists
+        # New table for Sprint 1's product details feature
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS products (
+                id INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                category TEXT NOT NULL,
+                price REAL NOT NULL,
+                description TEXT NOT NULL,
+                stock_quantity INTEGER NOT NULL DEFAULT 99
+            )
+        """)
+
+        # Support older databases without customer_id
         columns = conn.execute(
             "PRAGMA table_info(orders)"
         ).fetchall()
@@ -163,8 +180,31 @@ def setup_database():
                 REFERENCES customers(customer_id)
             """)
 
+        # Add the sample grocery products only if not already saved
+        for product_id, name, category, price in sample_products:
 
-# Generate a token for authenticated form requests
+            description = (
+                name + ". " +
+                category_descriptions.get(
+                    category, "A grocery product."
+                )
+            )
+
+            conn.execute("""
+                INSERT OR IGNORE INTO products
+                (id, name, category, price, description, stock_quantity)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (
+                product_id,
+                name,
+                category,
+                price,
+                description,
+                99
+            ))
+
+
+# Generate a token for authenticated requests
 def get_csrf_token():
     if "csrf_token" not in session:
         session["csrf_token"] = secrets.token_hex(32)
@@ -172,7 +212,7 @@ def get_csrf_token():
     return session["csrf_token"]
 
 
-# Check the token sent with a request
+# Check the request token
 def valid_csrf_token(token):
     saved_token = session.get("csrf_token")
 
@@ -186,12 +226,40 @@ def valid_csrf_token(token):
 # Homepage
 @app.route("/")
 def home():
-    customer_name = session.get("customer_name")
+    with get_db() as conn:
+        products = conn.execute("""
+            SELECT id, name, category, price
+            FROM products
+            ORDER BY id
+        """).fetchall()
 
     return render_template(
         "index.html",
         products=products,
-        customer_name=customer_name,
+        customer_name=session.get("customer_name"),
+        csrf_token=get_csrf_token()
+    )
+
+
+# Product details page
+@app.route("/product/<int:product_id>")
+def product_details(product_id):
+    with get_db() as conn:
+        product = conn.execute("""
+            SELECT id, name, category, price,
+                   description, stock_quantity
+            FROM products
+            WHERE id = ?
+        """, (product_id,)).fetchone()
+
+    # Show a normal 404 if the product does not exist
+    if product is None:
+        return "Product not found.", 404
+
+    return render_template(
+        "product_details.html",
+        product=product,
+        customer_name=session.get("customer_name"),
         csrf_token=get_csrf_token()
     )
 
@@ -204,7 +272,9 @@ def register():
         name = request.form.get("name", "").strip()
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
-        confirm_password = request.form.get("confirm_password", "")
+        confirm_password = request.form.get(
+            "confirm_password", ""
+        )
 
         if not name or not email or not password:
             return render_template(
@@ -239,7 +309,12 @@ def register():
                     INSERT INTO customers
                     (customer_id, full_name, email, password_hash)
                     VALUES (?, ?, ?, ?)
-                """, (customer_id, name, email, password_hash))
+                """, (
+                    customer_id,
+                    name,
+                    email,
+                    password_hash
+                ))
 
         except sqlite3.IntegrityError:
             return render_template(
@@ -275,7 +350,6 @@ def login():
                 registered=False
             )
 
-        # Store customer information in the session
         session.clear()
         session["customer_id"] = customer["customer_id"]
         session["customer_name"] = customer["full_name"]
@@ -296,7 +370,9 @@ def login():
 @app.route("/logout", methods=["POST"])
 def logout():
 
-    if not valid_csrf_token(request.form.get("csrf_token")):
+    if not valid_csrf_token(
+        request.form.get("csrf_token")
+    ):
         return "Invalid request token.", 403
 
     session.clear()
@@ -307,7 +383,6 @@ def logout():
 @app.route("/api/orders", methods=["POST"])
 def place_order():
 
-    # Customer must be logged in
     customer_id = session.get("customer_id")
 
     if not customer_id:
@@ -345,7 +420,9 @@ def place_order():
             "error": "Please enter a valid delivery address."
         }), 400
 
-    allowed_payments = ["cash", "card_demo", "interac_demo"]
+    allowed_payments = [
+        "cash", "card_demo", "interac_demo"
+    ]
 
     if payment not in allowed_payments:
         return jsonify({
@@ -357,13 +434,22 @@ def place_order():
             "error": "Your cart is empty."
         }), 400
 
-    if len(cart) > len(products):
+    if len(cart) > 48:
         return jsonify({
             "error": "Too many cart items."
         }), 400
 
-    # Check all products using the server's catalogue
-    product_lookup = {p["id"]: p for p in products}
+    # Read product information from SQLite
+    with get_db() as conn:
+        db_products = conn.execute("""
+            SELECT id, name, price, stock_quantity
+            FROM products
+        """).fetchall()
+
+    product_lookup = {
+        product["id"]: product
+        for product in db_products
+    }
 
     order_items = []
     seen_ids = set()
@@ -394,11 +480,16 @@ def place_order():
                 "error": "Quantity must be between 1 and 99."
             }), 400
 
+        product = product_lookup[product_id]
+
+        if quantity > product["stock_quantity"]:
+            return jsonify({
+                "error": "Not enough stock for " + product["name"]
+            }), 400
+
         seen_ids.add(product_id)
 
-        product = product_lookup[product_id]
         price = Decimal(str(product["price"]))
-
         total += price * quantity
 
         order_items.append({
@@ -413,7 +504,6 @@ def place_order():
     try:
         with get_db() as conn:
 
-            # Use the logged-in customer's saved name
             customer = conn.execute("""
                 SELECT full_name FROM customers
                 WHERE customer_id = ?
@@ -421,6 +511,7 @@ def place_order():
 
             if customer is None:
                 session.clear()
+
                 return jsonify({
                     "error": "Account not found. Please log in again."
                 }), 401
@@ -466,7 +557,7 @@ def place_order():
     }), 201
 
 
-# Initialize the database before running Flask
+# Create missing tables when Flask starts
 setup_database()
 
 if __name__ == "__main__":
