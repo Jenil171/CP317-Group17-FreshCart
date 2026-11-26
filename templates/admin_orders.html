@@ -1,0 +1,460 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Admin Orders - FreshCart</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+
+    <style>
+        .admin-container {
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+
+        .admin-summary {
+            background-color: #e8f5e9;
+            padding: 20px;
+            border-radius: 8px;
+            margin-top: 20px;
+        }
+
+        .admin-order-card {
+            background-color: white;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 25px;
+            margin-top: 25px;
+        }
+
+        .admin-order-header {
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 20px;
+            border-bottom: 1px solid #ddd;
+            padding-bottom: 15px;
+        }
+
+        .admin-order-header h3 {
+            color: #2e7d32;
+            margin-top: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .admin-order-header p {
+            margin: 8px 0;
+        }
+
+        .admin-status {
+            font-weight: bold;
+            color: #2e7d32;
+        }
+
+        .admin-items {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+        }
+
+        .admin-items th,
+        .admin-items td {
+            text-align: left;
+            padding: 12px;
+            border-bottom: 1px solid #ddd;
+        }
+
+        .admin-items th {
+            background-color: #e8f5e9;
+            color: #2e7d32;
+        }
+
+        .admin-total {
+            font-size: 18px;
+            font-weight: bold;
+            color: #2e7d32;
+        }
+
+        .status-form {
+            background-color: #f7faf7;
+            border: 1px solid #d9e8d9;
+            padding: 20px;
+            border-radius: 8px;
+            margin-top: 20px;
+        }
+
+        .status-form label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .status-form select {
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            width: 100%;
+            max-width: 350px;
+            margin-bottom: 15px;
+            font-size: 15px;
+        }
+
+        .status-form button {
+            background-color: #2e7d32;
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            display: block;
+        }
+
+        .status-form button:hover {
+            background-color: #1b5e20;
+        }
+
+        .admin-notice {
+            padding: 15px;
+            border-radius: 5px;
+            margin: 20px 0;
+        }
+
+        .admin-success {
+            background-color: #e8f5e9;
+            color: #1b5e20;
+        }
+
+        .admin-error {
+            background-color: #ffebee;
+            color: #b71c1c;
+        }
+
+        .admin-empty {
+            background-color: white;
+            padding: 30px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            margin-top: 25px;
+        }
+
+        nav {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        nav a {
+            margin-left: 0;
+        }
+
+        .logout-form {
+            margin: 0;
+        }
+
+        .logout-btn {
+            background-color: white;
+            color: #2e7d32;
+            border: none;
+            border-radius: 5px;
+            padding: 10px 15px;
+            cursor: pointer;
+        }
+
+        .welcome-user {
+            color: white;
+        }
+
+        @media (max-width: 600px) {
+            .admin-order-card {
+                padding: 15px;
+            }
+
+            .admin-items {
+                font-size: 12px;
+            }
+
+            .admin-items th,
+            .admin-items td {
+                padding: 8px 5px;
+            }
+        }
+    </style>
+
+</head>
+
+<body>
+
+    <!-- Header -->
+    <header>
+        <h1>FreshCart Admin</h1>
+
+        <nav>
+            <a href="{{ url_for('home') }}">
+                Home
+            </a>
+
+            <a href="{{ url_for('my_orders') }}">
+                My Orders
+            </a>
+
+            <a href="{{ url_for('admin_orders') }}">
+                Admin Dashboard
+            </a>
+
+            <span class="welcome-user">
+                {{ customer_name }}
+            </span>
+
+            <form action="{{ url_for('logout') }}"
+                  method="POST"
+                  class="logout-form">
+
+                <input type="hidden"
+                       name="csrf_token"
+                       value="{{ csrf_token }}">
+
+                <button type="submit"
+                        class="logout-btn">
+                    Logout
+                </button>
+
+            </form>
+        </nav>
+    </header>
+
+    <!-- Admin Dashboard -->
+    <section class="admin-container">
+
+        <h2>Admin Order Management</h2>
+
+        <p>
+            View customer orders and update delivery statuses.
+        </p>
+
+        <div class="admin-summary">
+            <h3>Order Summary</h3>
+            <p>
+                Total Orders:
+                <strong>{{ orders|length }}</strong>
+            </p>
+        </div>
+
+        {% if updated %}
+            <div class="admin-notice admin-success"
+                 role="status">
+                Order status updated successfully.
+            </div>
+        {% endif %}
+
+        {% if error %}
+            <div class="admin-notice admin-error"
+                 role="alert">
+                {% if error == "transition" %}
+                    This status change is not allowed,
+                    or the order has already been updated.
+                {% else %}
+                    Invalid status selection.
+                {% endif %}
+            </div>
+        {% endif %}
+
+        {% if orders %}
+
+            {% for order in orders %}
+
+                <div class="admin-order-card">
+
+                    <!-- Order Information -->
+                    <div class="admin-order-header">
+
+                        <div>
+                            <h3>
+                                Order #{{ order.order_id }}
+                            </h3>
+
+                            <p>
+                                <strong>Customer:</strong>
+                                {{ order.customer_name }}
+                            </p>
+
+                            <p>
+                                <strong>Date:</strong>
+                                {{ order.date }}
+                            </p>
+
+                            <p>
+                                <strong>Delivery Address:</strong>
+                                {{ order.delivery_address }}
+                            </p>
+
+                            <p>
+                                <strong>Payment:</strong>
+
+                                {% if order.payment_method == "cash" %}
+                                    Cash on Delivery
+                                {% elif order.payment_method == "card_demo" %}
+                                    Card (Demo)
+                                {% elif order.payment_method == "interac_demo" %}
+                                    Interac (Demo)
+                                {% else %}
+                                    {{ order.payment_method }}
+                                {% endif %}
+                            </p>
+                        </div>
+
+                        <div>
+                            <p>
+                                <strong>Current Status:</strong>
+                                <span class="admin-status">
+                                    {{ order.status }}
+                                </span>
+                            </p>
+                        </div>
+
+                    </div>
+
+                    <!-- Purchased Products -->
+                    <table class="admin-items">
+
+                        <thead>
+                            <tr>
+                                <th scope="col">Product</th>
+                                <th scope="col">Qty</th>
+                                <th scope="col">Price</th>
+                                <th scope="col">Total</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            {% for item in order["items"] %}
+                                <tr>
+                                    <td>
+                                        {{ item.product_name }}
+                                    </td>
+
+                                    <td>
+                                        {{ item.quantity }}
+                                    </td>
+
+                                    <td>
+                                        ${{ "%.2f"|format(item.price) }}
+                                    </td>
+
+                                    <td>
+                                        ${{ "%.2f"|format(
+                                            item.quantity * item.price
+                                        ) }}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+
+                        </tbody>
+
+                    </table>
+
+                    <p class="admin-total">
+                        Order Total:
+                        ${{ "%.2f"|format(order.total) }} CAD
+                    </p>
+
+                    <!-- Change Order Status -->
+                    {% if order.status not in
+                          ["Delivered", "Cancelled"] %}
+
+                        <form class="status-form"
+                              method="POST"
+                              action="{{ url_for(
+                                  'update_order_status',
+                                  order_id=order.order_id
+                              ) }}">
+
+                            <input type="hidden"
+                                   name="csrf_token"
+                                   value="{{ csrf_token }}">
+
+                            <label for="status-{{ loop.index }}">
+                                Update Order Status
+                            </label>
+
+                            <select name="status"
+                                    id="status-{{ loop.index }}"
+                                    required>
+
+                                <option value="">
+                                    Select Next Status
+                                </option>
+
+                                {% if order.status == "Placed" %}
+                                    <option value="Processing">
+                                        Processing
+                                    </option>
+                                    <option value="Cancelled">
+                                        Cancelled
+                                    </option>
+
+                                {% elif order.status == "Processing" %}
+                                    <option value="Out for Delivery">
+                                        Out for Delivery
+                                    </option>
+                                    <option value="Cancelled">
+                                        Cancelled
+                                    </option>
+
+                                {% elif order.status == "Out for Delivery" %}
+                                    <option value="Delivered">
+                                        Delivered
+                                    </option>
+                                {% endif %}
+
+                            </select>
+
+                            <button type="submit">
+                                Update Status
+                            </button>
+
+                        </form>
+
+                    {% else %}
+
+                        <p>
+                            <strong>
+                                No further status changes are available.
+                            </strong>
+                        </p>
+
+                    {% endif %}
+
+                </div>
+
+            {% endfor %}
+
+        {% else %}
+
+            <div class="admin-empty">
+                <h3>No Orders Yet</h3>
+
+                <p>
+                    Customer orders will appear here after
+                    an order is placed.
+                </p>
+            </div>
+
+        {% endif %}
+
+    </section>
+
+    <!-- Footer -->
+    <footer>
+        <p>FreshCart - CP317 Group 17 Project</p>
+    </footer>
+
+</body>
+</html>

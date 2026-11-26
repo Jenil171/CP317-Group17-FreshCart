@@ -1,7 +1,7 @@
 
 from flask import (
     Flask, render_template, request, jsonify,
-    redirect, url_for, session
+    redirect, url_for, session, abort
 )
 from werkzeug.security import generate_password_hash, check_password_hash
 from pathlib import Path
@@ -18,7 +18,7 @@ DATABASE = BASE_DIR / "freshcart.db"
 INSTANCE_DIR = BASE_DIR / "instance"
 INSTANCE_DIR.mkdir(exist_ok=True)
 
-# Keep the session key the same after Flask restarts
+# Keep the session key after Flask restarts
 SECRET_FILE = INSTANCE_DIR / "secret_key.txt"
 
 if not SECRET_FILE.exists():
@@ -30,7 +30,18 @@ app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 
-# Sample grocery products
+# The administrator's registered email is kept locally
+ADMIN_FILE = INSTANCE_DIR / "admin_email.txt"
+
+
+def get_admin_email():
+    if not ADMIN_FILE.exists():
+        return ""
+
+    return ADMIN_FILE.read_text().strip().lower()
+
+
+# Sample grocery products from Steps 13-15
 sample_products = [
     (1, "Red Apples", "Fruits", 3.99),
     (2, "Bananas", "Fruits", 1.99),
@@ -90,7 +101,6 @@ sample_products = [
 ]
 
 
-# Product descriptions
 category_descriptions = {
     "Fruits": "Fresh fruit for everyday meals and snacks.",
     "Vegetables": "A grocery item for preparing everyday meals.",
@@ -103,7 +113,7 @@ category_descriptions = {
 }
 
 
-# Connect to SQLite
+# Database connection
 def get_db():
     conn = sqlite3.connect(DATABASE)
     conn.row_factory = sqlite3.Row
@@ -111,7 +121,7 @@ def get_db():
     return conn
 
 
-# Create database tables without deleting saved data
+# Set up database tables without deleting saved orders
 def setup_database():
     with get_db() as conn:
 
@@ -153,7 +163,7 @@ def setup_database():
             )
         """)
 
-        # Product table from Step 13
+        # Product catalogue added in Step 13
         conn.execute("""
             CREATE TABLE IF NOT EXISTS products (
                 id INTEGER PRIMARY KEY,
@@ -165,7 +175,7 @@ def setup_database():
             )
         """)
 
-        # Support older order tables
+        # Support an older orders table
         columns = conn.execute(
             "PRAGMA table_info(orders)"
         ).fetchall()
@@ -181,7 +191,7 @@ def setup_database():
                 REFERENCES customers(customer_id)
             """)
 
-        # Add sample products only when their IDs do not exist
+        # Insert sample products without replacing existing ones
         for product_id, name, category, price in sample_products:
 
             description = (
@@ -206,7 +216,7 @@ def setup_database():
             ))
 
 
-# Create a security token
+# Security token functions
 def get_csrf_token():
     if "csrf_token" not in session:
         session["csrf_token"] = secrets.token_hex(32)
@@ -214,7 +224,6 @@ def get_csrf_token():
     return session["csrf_token"]
 
 
-# Check the security token
 def valid_csrf_token(token):
     saved_token = session.get("csrf_token")
 
@@ -225,9 +234,31 @@ def valid_csrf_token(token):
     )
 
 
+# Check whether the logged-in account is an admin
+def is_admin():
+    customer_id = session.get("customer_id")
+    admin_email = get_admin_email()
+
+    if not customer_id or not admin_email:
+        return False
+
+    with get_db() as conn:
+        customer = conn.execute("""
+            SELECT email
+            FROM customers
+            WHERE customer_id = ?
+        """, (customer_id,)).fetchone()
+
+    return (
+        customer is not None
+        and customer["email"].lower() == admin_email
+    )
+
+
 # Homepage
 @app.route("/")
 def home():
+
     with get_db() as conn:
         products = conn.execute("""
             SELECT id, name, category, price
@@ -243,9 +274,10 @@ def home():
     )
 
 
-# Product details page - Step 13
+# Step 13 - Product details
 @app.route("/product/<int:product_id>")
 def product_details(product_id):
+
     with get_db() as conn:
         product = conn.execute("""
             SELECT id, name, category, price,
@@ -265,11 +297,10 @@ def product_details(product_id):
     )
 
 
-# Customer order history - Step 14
+# Step 14 - Customer order history
 @app.route("/my-orders")
 def my_orders():
 
-    # Only logged-in customers can view this page
     customer_id = session.get("customer_id")
 
     if not customer_id:
@@ -277,7 +308,6 @@ def my_orders():
 
     with get_db() as conn:
 
-        # Check that this customer account still exists
         customer = conn.execute("""
             SELECT customer_id, full_name
             FROM customers
@@ -288,7 +318,6 @@ def my_orders():
             session.clear()
             return redirect(url_for("login"))
 
-        # Retrieve only orders placed by this customer
         saved_orders = conn.execute("""
             SELECT order_id, created_at, total,
                    status, payment_method
@@ -322,6 +351,140 @@ def my_orders():
         orders=order_history,
         customer_name=customer["full_name"],
         csrf_token=get_csrf_token()
+    )
+
+
+# Step 16 - Admin order dashboard
+@app.route("/admin/orders")
+def admin_orders():
+
+    # Admin must first log in
+    if not session.get("customer_id"):
+        return redirect(url_for("login"))
+
+    # Normal customer accounts are not allowed
+    if not is_admin():
+        abort(403)
+
+    with get_db() as conn:
+
+        saved_orders = conn.execute("""
+            SELECT order_id, customer_name,
+                   delivery_address, payment_method,
+                   total, status, created_at
+            FROM orders
+            ORDER BY created_at DESC, rowid DESC
+        """).fetchall()
+
+        all_orders = []
+
+        for order in saved_orders:
+
+            items = conn.execute("""
+                SELECT product_name, quantity, price
+                FROM order_items
+                WHERE order_id = ?
+                ORDER BY id
+            """, (order["order_id"],)).fetchall()
+
+            all_orders.append({
+                "order_id": order["order_id"],
+                "customer_name": order["customer_name"],
+                "delivery_address": order["delivery_address"],
+                "payment_method": order["payment_method"],
+                "total": order["total"],
+                "status": order["status"],
+                "date": order["created_at"],
+                "items": items
+            })
+
+    return render_template(
+        "admin_orders.html",
+        orders=all_orders,
+        customer_name=session.get("customer_name"),
+        csrf_token=get_csrf_token(),
+        updated=request.args.get("updated") == "1",
+        error=request.args.get("error", "")
+    )
+
+
+# Step 16 - Admin updates order status
+@app.route(
+    "/admin/orders/<order_id>/status",
+    methods=["POST"]
+)
+def update_order_status(order_id):
+
+    # Only the admin can make changes
+    if not is_admin():
+        abort(403)
+
+    # Validate the security token
+    if not valid_csrf_token(
+        request.form.get("csrf_token")
+    ):
+        abort(403)
+
+    new_status = request.form.get("status", "")
+
+    # Only these status changes are permitted
+    next_statuses = {
+        "Placed": ["Processing", "Cancelled"],
+        "Processing": ["Out for Delivery", "Cancelled"],
+        "Out for Delivery": ["Delivered"],
+        "Delivered": [],
+        "Cancelled": []
+    }
+
+    if new_status not in [
+        "Processing",
+        "Out for Delivery",
+        "Delivered",
+        "Cancelled"
+    ]:
+        return redirect(
+            url_for("admin_orders", error="invalid")
+        )
+
+    with get_db() as conn:
+
+        order = conn.execute("""
+            SELECT status
+            FROM orders
+            WHERE order_id = ?
+        """, (order_id,)).fetchone()
+
+        if order is None:
+            abort(404)
+
+        current_status = order["status"]
+
+        if new_status not in next_statuses.get(
+            current_status, []
+        ):
+            return redirect(
+                url_for("admin_orders", error="transition")
+            )
+
+        # Prevent a stale form from overwriting another update
+        result = conn.execute("""
+            UPDATE orders
+            SET status = ?
+            WHERE order_id = ?
+              AND status = ?
+        """, (
+            new_status,
+            order_id,
+            current_status
+        ))
+
+        if result.rowcount != 1:
+            return redirect(
+                url_for("admin_orders", error="transition")
+            )
+
+    return redirect(
+        url_for("admin_orders", updated=1)
     )
 
 
@@ -383,7 +546,9 @@ def register():
                 error="An account with this email already exists."
             )
 
-        return redirect(url_for("login", registered=1))
+        return redirect(
+            url_for("login", registered=1)
+        )
 
     return render_template(
         "register.html",
@@ -396,12 +561,17 @@ def register():
 def login():
 
     if request.method == "POST":
-        email = request.form.get("email", "").strip().lower()
+
+        email = request.form.get(
+            "email", ""
+        ).strip().lower()
+
         password = request.form.get("password", "")
 
         with get_db() as conn:
             customer = conn.execute("""
-                SELECT * FROM customers
+                SELECT *
+                FROM customers
                 WHERE email = ?
             """, (email,)).fetchone()
 
@@ -414,7 +584,6 @@ def login():
                 registered=False
             )
 
-        # Save logged-in customer information
         session.clear()
         session["customer_id"] = customer["customer_id"]
         session["customer_name"] = customer["full_name"]
@@ -504,7 +673,7 @@ def place_order():
             "error": "Too many cart items."
         }), 400
 
-    # Read product information from SQLite
+    # Check the catalogue saved in SQLite
     with get_db() as conn:
         db_products = conn.execute("""
             SELECT id, name, price, stock_quantity
@@ -555,6 +724,7 @@ def place_order():
         seen_ids.add(product_id)
 
         price = Decimal(str(product["price"]))
+
         total += price * quantity
 
         order_items.append({
@@ -625,7 +795,7 @@ def place_order():
     }), 201
 
 
-# Initialize database
+# Initialize the database
 setup_database()
 
 if __name__ == "__main__":
