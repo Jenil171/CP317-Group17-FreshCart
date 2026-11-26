@@ -6,42 +6,76 @@ from flask import (
 from werkzeug.security import generate_password_hash, check_password_hash
 from pathlib import Path
 from decimal import Decimal
+from functools import wraps
 import sqlite3
 import uuid
 import secrets
+import os
+
+
+# --------------------------------------------------
+# FreshCart configuration
+# --------------------------------------------------
 
 app = Flask(__name__)
 
-# Project folders
 BASE_DIR = Path(__file__).resolve().parent
 DATABASE = BASE_DIR / "freshcart.db"
+
 INSTANCE_DIR = BASE_DIR / "instance"
 INSTANCE_DIR.mkdir(exist_ok=True)
 
-# Keep the session key after Flask restarts
 SECRET_FILE = INSTANCE_DIR / "secret_key.txt"
+ADMIN_FILE = INSTANCE_DIR / "admin_email.txt"
 
+IS_PRODUCTION = (
+    os.environ.get("FRESHCART_PRODUCTION") == "1"
+)
+
+# Keep the Flask secret key private
 if not SECRET_FILE.exists():
     SECRET_FILE.write_text(secrets.token_hex(32))
+    SECRET_FILE.chmod(0o600)
 
 app.secret_key = SECRET_FILE.read_text().strip()
 
+if not app.secret_key:
+    raise RuntimeError("Flask secret key is missing.")
+
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = IS_PRODUCTION
+app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
 
 
-# The administrator's registered email is kept locally
-ADMIN_FILE = INSTANCE_DIR / "admin_email.txt"
+# --------------------------------------------------
+# Security headers
+# --------------------------------------------------
+
+@app.after_request
+def add_security_headers(response):
+
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = (
+        "strict-origin-when-cross-origin"
+    )
+
+    if (
+        session.get("customer_id")
+        or request.path.startswith("/admin/")
+        or request.path == "/my-orders"
+        or request.path in ["/login", "/register"]
+    ):
+        response.headers["Cache-Control"] = "no-store, private"
+
+    return response
 
 
-def get_admin_email():
-    if not ADMIN_FILE.exists():
-        return ""
+# --------------------------------------------------
+# Grocery product catalogue
+# --------------------------------------------------
 
-    return ADMIN_FILE.read_text().strip().lower()
-
-
-# Sample grocery products from Steps 13-15
 sample_products = [
     (1, "Red Apples", "Fruits", 3.99),
     (2, "Bananas", "Fruits", 1.99),
@@ -113,7 +147,10 @@ category_descriptions = {
 }
 
 
-# Database connection
+# --------------------------------------------------
+# SQLite database
+# --------------------------------------------------
+
 def get_db():
     conn = sqlite3.connect(DATABASE)
     conn.row_factory = sqlite3.Row
@@ -121,8 +158,8 @@ def get_db():
     return conn
 
 
-# Set up database tables without deleting saved orders
 def setup_database():
+
     with get_db() as conn:
 
         conn.execute("""
@@ -163,7 +200,6 @@ def setup_database():
             )
         """)
 
-        # Product catalogue added in Step 13
         conn.execute("""
             CREATE TABLE IF NOT EXISTS products (
                 id INTEGER PRIMARY KEY,
@@ -175,7 +211,7 @@ def setup_database():
             )
         """)
 
-        # Support an older orders table
+        # Maintain support for older order tables
         columns = conn.execute(
             "PRAGMA table_info(orders)"
         ).fetchall()
@@ -191,7 +227,7 @@ def setup_database():
                 REFERENCES customers(customer_id)
             """)
 
-        # Insert sample products without replacing existing ones
+        # Add missing products without overwriting saved records
         for product_id, name, category, price in sample_products:
 
             description = (
@@ -216,8 +252,12 @@ def setup_database():
             ))
 
 
-# Security token functions
+# --------------------------------------------------
+# CSRF protection
+# --------------------------------------------------
+
 def get_csrf_token():
+
     if "csrf_token" not in session:
         session["csrf_token"] = secrets.token_hex(32)
 
@@ -225,6 +265,7 @@ def get_csrf_token():
 
 
 def valid_csrf_token(token):
+
     saved_token = session.get("csrf_token")
 
     return (
@@ -234,14 +275,27 @@ def valid_csrf_token(token):
     )
 
 
-# Check whether the logged-in account is an admin
+# --------------------------------------------------
+# Admin identification and authorization
+# --------------------------------------------------
+
+def get_admin_email():
+
+    if not ADMIN_FILE.exists():
+        return ""
+
+    return ADMIN_FILE.read_text().strip().lower()
+
+
 def is_admin():
+
     customer_id = session.get("customer_id")
     admin_email = get_admin_email()
 
     if not customer_id or not admin_email:
         return False
 
+    # Verify the logged-in account against the database
     with get_db() as conn:
         customer = conn.execute("""
             SELECT email
@@ -255,7 +309,26 @@ def is_admin():
     )
 
 
-# Homepage
+def admin_required(function):
+
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+
+        if not session.get("customer_id"):
+            return redirect(url_for("login"))
+
+        if not is_admin():
+            abort(403)
+
+        return function(*args, **kwargs)
+
+    return wrapper
+
+
+# --------------------------------------------------
+# Homepage with automatic admin dashboard option
+# --------------------------------------------------
+
 @app.route("/")
 def home():
 
@@ -266,15 +339,22 @@ def home():
             ORDER BY id
         """).fetchall()
 
+    # NEW: Check whether the current user is the admin
+    admin_access = is_admin()
+
     return render_template(
         "index.html",
         products=products,
         customer_name=session.get("customer_name"),
-        csrf_token=get_csrf_token()
+        csrf_token=get_csrf_token(),
+        admin_access=admin_access
     )
 
 
-# Step 13 - Product details
+# --------------------------------------------------
+# Step 13 - Product Details
+# --------------------------------------------------
+
 @app.route("/product/<int:product_id>")
 def product_details(product_id):
 
@@ -287,7 +367,7 @@ def product_details(product_id):
         """, (product_id,)).fetchone()
 
     if product is None:
-        return "Product not found.", 404
+        abort(404)
 
     return render_template(
         "product_details.html",
@@ -297,7 +377,10 @@ def product_details(product_id):
     )
 
 
-# Step 14 - Customer order history
+# --------------------------------------------------
+# Step 14 - Customer Order History
+# --------------------------------------------------
+
 @app.route("/my-orders")
 def my_orders():
 
@@ -318,6 +401,7 @@ def my_orders():
             session.clear()
             return redirect(url_for("login"))
 
+        # Return orders belonging only to this customer
         saved_orders = conn.execute("""
             SELECT order_id, created_at, total,
                    status, payment_method
@@ -354,17 +438,13 @@ def my_orders():
     )
 
 
-# Step 16 - Admin order dashboard
+# --------------------------------------------------
+# Step 16 - Admin Order Dashboard
+# --------------------------------------------------
+
 @app.route("/admin/orders")
+@admin_required
 def admin_orders():
-
-    # Admin must first log in
-    if not session.get("customer_id"):
-        return redirect(url_for("login"))
-
-    # Normal customer accounts are not allowed
-    if not is_admin():
-        abort(403)
 
     with get_db() as conn:
 
@@ -408,18 +488,17 @@ def admin_orders():
     )
 
 
-# Step 16 - Admin updates order status
+# --------------------------------------------------
+# Step 16 - Update order statuses
+# --------------------------------------------------
+
 @app.route(
     "/admin/orders/<order_id>/status",
     methods=["POST"]
 )
+@admin_required
 def update_order_status(order_id):
 
-    # Only the admin can make changes
-    if not is_admin():
-        abort(403)
-
-    # Validate the security token
     if not valid_csrf_token(
         request.form.get("csrf_token")
     ):
@@ -427,8 +506,7 @@ def update_order_status(order_id):
 
     new_status = request.form.get("status", "")
 
-    # Only these status changes are permitted
-    next_statuses = {
+    allowed_transitions = {
         "Placed": ["Processing", "Cancelled"],
         "Processing": ["Out for Delivery", "Cancelled"],
         "Out for Delivery": ["Delivered"],
@@ -459,14 +537,13 @@ def update_order_status(order_id):
 
         current_status = order["status"]
 
-        if new_status not in next_statuses.get(
+        if new_status not in allowed_transitions.get(
             current_status, []
         ):
             return redirect(
                 url_for("admin_orders", error="transition")
             )
 
-        # Prevent a stale form from overwriting another update
         result = conn.execute("""
             UPDATE orders
             SET status = ?
@@ -488,11 +565,20 @@ def update_order_status(order_id):
     )
 
 
-# Customer registration
+# --------------------------------------------------
+# Step 17 - Customer registration
+# --------------------------------------------------
+
 @app.route("/register", methods=["GET", "POST"])
 def register():
 
     if request.method == "POST":
+
+        if not valid_csrf_token(
+            request.form.get("csrf_token")
+        ):
+            abort(403)
+
         name = request.form.get("name", "").strip()
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
@@ -500,29 +586,30 @@ def register():
             "confirm_password", ""
         )
 
+        error = None
+
         if not name or not email or not password:
-            return render_template(
-                "register.html",
-                error="Please fill in all fields."
-            )
+            error = "Please fill in all fields."
 
-        if len(name) > 100 or len(email) > 254 or "@" not in email:
-            return render_template(
-                "register.html",
-                error="Please enter valid account information."
-            )
+        elif (
+            len(name) > 100
+            or len(email) > 254
+            or "@" not in email
+        ):
+            error = "Please enter valid account information."
 
-        if len(password) < 8:
-            return render_template(
-                "register.html",
-                error="Password must contain at least 8 characters."
-            )
+        elif len(password) < 8:
+            error = "Password must contain at least 8 characters."
 
-        if password != confirm_password:
+        elif password != confirm_password:
+            error = "Passwords do not match."
+
+        if error:
             return render_template(
                 "register.html",
-                error="Passwords do not match."
-            )
+                error=error,
+                csrf_token=get_csrf_token()
+            ), 400
 
         customer_id = uuid.uuid4().hex
         password_hash = generate_password_hash(password)
@@ -531,7 +618,8 @@ def register():
             with get_db() as conn:
                 conn.execute("""
                     INSERT INTO customers
-                    (customer_id, full_name, email, password_hash)
+                    (customer_id, full_name,
+                     email, password_hash)
                     VALUES (?, ?, ?, ?)
                 """, (
                     customer_id,
@@ -543,8 +631,9 @@ def register():
         except sqlite3.IntegrityError:
             return render_template(
                 "register.html",
-                error="An account with this email already exists."
-            )
+                error="An account with this email already exists.",
+                csrf_token=get_csrf_token()
+            ), 400
 
         return redirect(
             url_for("login", registered=1)
@@ -552,15 +641,24 @@ def register():
 
     return render_template(
         "register.html",
-        error=None
+        error=None,
+        csrf_token=get_csrf_token()
     )
 
 
-# Customer login
+# --------------------------------------------------
+# Step 17 - Customer Login
+# --------------------------------------------------
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
 
     if request.method == "POST":
+
+        if not valid_csrf_token(
+            request.form.get("csrf_token")
+        ):
+            abort(403)
 
         email = request.form.get(
             "email", ""
@@ -570,7 +668,7 @@ def login():
 
         with get_db() as conn:
             customer = conn.execute("""
-                SELECT *
+                SELECT customer_id, full_name, password_hash
                 FROM customers
                 WHERE email = ?
             """, (email,)).fetchone()
@@ -581,14 +679,18 @@ def login():
             return render_template(
                 "login.html",
                 error="Incorrect email or password.",
-                registered=False
-            )
+                registered=False,
+                csrf_token=get_csrf_token()
+            ), 401
 
         session.clear()
+
         session["customer_id"] = customer["customer_id"]
         session["customer_name"] = customer["full_name"]
         session["csrf_token"] = secrets.token_hex(32)
 
+        # Return to the homepage.
+        # The homepage automatically checks admin permission.
         return redirect(url_for("home"))
 
     registered = request.args.get("registered") == "1"
@@ -596,24 +698,32 @@ def login():
     return render_template(
         "login.html",
         error=None,
-        registered=registered
+        registered=registered,
+        csrf_token=get_csrf_token()
     )
 
 
+# --------------------------------------------------
 # Customer logout
+# --------------------------------------------------
+
 @app.route("/logout", methods=["POST"])
 def logout():
 
     if not valid_csrf_token(
         request.form.get("csrf_token")
     ):
-        return "Invalid request token.", 403
+        abort(403)
 
     session.clear()
+
     return redirect(url_for("home"))
 
 
+# --------------------------------------------------
 # Place a grocery order
+# --------------------------------------------------
+
 @app.route("/api/orders", methods=["POST"])
 def place_order():
 
@@ -673,7 +783,6 @@ def place_order():
             "error": "Too many cart items."
         }), 400
 
-    # Check the catalogue saved in SQLite
     with get_db() as conn:
         db_products = conn.execute("""
             SELECT id, name, price, stock_quantity
@@ -724,7 +833,6 @@ def place_order():
         seen_ids.add(product_id)
 
         price = Decimal(str(product["price"]))
-
         total += price * quantity
 
         order_items.append({
@@ -795,8 +903,11 @@ def place_order():
     }), 201
 
 
-# Initialize the database
+# --------------------------------------------------
+# Start FreshCart
+# --------------------------------------------------
+
 setup_database()
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=False)
