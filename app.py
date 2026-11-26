@@ -18,7 +18,7 @@ DATABASE = BASE_DIR / "freshcart.db"
 INSTANCE_DIR = BASE_DIR / "instance"
 INSTANCE_DIR.mkdir(exist_ok=True)
 
-# Save the Flask session key between restarts
+# Keep the session key the same after Flask restarts
 SECRET_FILE = INSTANCE_DIR / "secret_key.txt"
 
 if not SECRET_FILE.exists():
@@ -31,7 +31,6 @@ app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 
 # Sample grocery products
-# Format: ID, Name, Category, Price
 sample_products = [
     (1, "Red Apples", "Fruits", 3.99),
     (2, "Bananas", "Fruits", 1.99),
@@ -91,7 +90,7 @@ sample_products = [
 ]
 
 
-# Simple product descriptions for the student project
+# Product descriptions
 category_descriptions = {
     "Fruits": "Fresh fruit for everyday meals and snacks.",
     "Vegetables": "A grocery item for preparing everyday meals.",
@@ -104,7 +103,7 @@ category_descriptions = {
 }
 
 
-# Connect to the SQLite database
+# Connect to SQLite
 def get_db():
     conn = sqlite3.connect(DATABASE)
     conn.row_factory = sqlite3.Row
@@ -112,7 +111,7 @@ def get_db():
     return conn
 
 
-# Create database tables
+# Create database tables without deleting saved data
 def setup_database():
     with get_db() as conn:
 
@@ -154,7 +153,7 @@ def setup_database():
             )
         """)
 
-        # New table for Sprint 1's product details feature
+        # Product table from Step 13
         conn.execute("""
             CREATE TABLE IF NOT EXISTS products (
                 id INTEGER PRIMARY KEY,
@@ -166,12 +165,14 @@ def setup_database():
             )
         """)
 
-        # Support older databases without customer_id
+        # Support older order tables
         columns = conn.execute(
             "PRAGMA table_info(orders)"
         ).fetchall()
 
-        column_names = [column["name"] for column in columns]
+        column_names = [
+            column["name"] for column in columns
+        ]
 
         if "customer_id" not in column_names:
             conn.execute("""
@@ -180,7 +181,7 @@ def setup_database():
                 REFERENCES customers(customer_id)
             """)
 
-        # Add the sample grocery products only if not already saved
+        # Add sample products only when their IDs do not exist
         for product_id, name, category, price in sample_products:
 
             description = (
@@ -192,7 +193,8 @@ def setup_database():
 
             conn.execute("""
                 INSERT OR IGNORE INTO products
-                (id, name, category, price, description, stock_quantity)
+                (id, name, category, price,
+                 description, stock_quantity)
                 VALUES (?, ?, ?, ?, ?, ?)
             """, (
                 product_id,
@@ -204,7 +206,7 @@ def setup_database():
             ))
 
 
-# Generate a token for authenticated requests
+# Create a security token
 def get_csrf_token():
     if "csrf_token" not in session:
         session["csrf_token"] = secrets.token_hex(32)
@@ -212,7 +214,7 @@ def get_csrf_token():
     return session["csrf_token"]
 
 
-# Check the request token
+# Check the security token
 def valid_csrf_token(token):
     saved_token = session.get("csrf_token")
 
@@ -241,7 +243,7 @@ def home():
     )
 
 
-# Product details page
+# Product details page - Step 13
 @app.route("/product/<int:product_id>")
 def product_details(product_id):
     with get_db() as conn:
@@ -252,7 +254,6 @@ def product_details(product_id):
             WHERE id = ?
         """, (product_id,)).fetchone()
 
-    # Show a normal 404 if the product does not exist
     if product is None:
         return "Product not found.", 404
 
@@ -260,6 +261,66 @@ def product_details(product_id):
         "product_details.html",
         product=product,
         customer_name=session.get("customer_name"),
+        csrf_token=get_csrf_token()
+    )
+
+
+# Customer order history - Step 14
+@app.route("/my-orders")
+def my_orders():
+
+    # Only logged-in customers can view this page
+    customer_id = session.get("customer_id")
+
+    if not customer_id:
+        return redirect(url_for("login"))
+
+    with get_db() as conn:
+
+        # Check that this customer account still exists
+        customer = conn.execute("""
+            SELECT customer_id, full_name
+            FROM customers
+            WHERE customer_id = ?
+        """, (customer_id,)).fetchone()
+
+        if customer is None:
+            session.clear()
+            return redirect(url_for("login"))
+
+        # Retrieve only orders placed by this customer
+        saved_orders = conn.execute("""
+            SELECT order_id, created_at, total,
+                   status, payment_method
+            FROM orders
+            WHERE customer_id = ?
+            ORDER BY created_at DESC, rowid DESC
+        """, (customer_id,)).fetchall()
+
+        order_history = []
+
+        for order in saved_orders:
+
+            items = conn.execute("""
+                SELECT product_name, quantity, price
+                FROM order_items
+                WHERE order_id = ?
+                ORDER BY id
+            """, (order["order_id"],)).fetchall()
+
+            order_history.append({
+                "order_id": order["order_id"],
+                "date": order["created_at"],
+                "total": order["total"],
+                "status": order["status"],
+                "payment_method": order["payment_method"],
+                "items": items
+            })
+
+    return render_template(
+        "order_history.html",
+        orders=order_history,
+        customer_name=customer["full_name"],
         csrf_token=get_csrf_token()
     )
 
@@ -324,7 +385,10 @@ def register():
 
         return redirect(url_for("login", registered=1))
 
-    return render_template("register.html", error=None)
+    return render_template(
+        "register.html",
+        error=None
+    )
 
 
 # Customer login
@@ -350,6 +414,7 @@ def login():
                 registered=False
             )
 
+        # Save logged-in customer information
         session.clear()
         session["customer_id"] = customer["customer_id"]
         session["customer_name"] = customer["full_name"]
@@ -505,7 +570,8 @@ def place_order():
         with get_db() as conn:
 
             customer = conn.execute("""
-                SELECT full_name FROM customers
+                SELECT full_name
+                FROM customers
                 WHERE customer_id = ?
             """, (customer_id,)).fetchone()
 
@@ -519,7 +585,8 @@ def place_order():
             conn.execute("""
                 INSERT INTO orders
                 (order_id, customer_id, customer_name,
-                 delivery_address, payment_method, total, status)
+                 delivery_address, payment_method,
+                 total, status)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
             """, (
                 order_id,
@@ -534,7 +601,8 @@ def place_order():
             for item in order_items:
                 conn.execute("""
                     INSERT INTO order_items
-                    (order_id, product_id, product_name, quantity, price)
+                    (order_id, product_id, product_name,
+                     quantity, price)
                     VALUES (?, ?, ?, ?, ?)
                 """, (
                     order_id,
@@ -557,7 +625,7 @@ def place_order():
     }), 201
 
 
-# Create missing tables when Flask starts
+# Initialize database
 setup_database()
 
 if __name__ == "__main__":

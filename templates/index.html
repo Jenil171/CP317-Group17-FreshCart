@@ -33,6 +33,12 @@
             <a href="#checkout">Checkout</a>
 
             {% if customer_name %}
+
+                <!-- New Step 14 navigation link -->
+                <a href="{{ url_for('my_orders') }}">
+                    My Orders
+                </a>
+
                 <span class="welcome-user">
                     Welcome, {{ customer_name }}!
                 </span>
@@ -48,16 +54,21 @@
                     <button type="submit" class="logout-btn">
                         Logout
                     </button>
+
                 </form>
+
             {% else %}
+
                 <a href="{{ url_for('login') }}">Login</a>
                 <a href="{{ url_for('register') }}">Register</a>
+
             {% endif %}
         </nav>
     </header>
 
     <!-- Homepage -->
     <main id="home">
+
         <h2>Welcome to FreshCart!</h2>
 
         <p>Fresh groceries delivered to your doorstep.</p>
@@ -72,6 +83,7 @@
         <a href="#products" class="shop-btn">
             Shop Now
         </a>
+
     </main>
 
     <!-- Products Section -->
@@ -122,6 +134,7 @@
                     class="clear-btn">
                 Clear Filters
             </button>
+
         </div>
 
         <!-- Product Counter -->
@@ -154,7 +167,7 @@
                     ${{ "%.2f"|format(product.price) }}
                 </p>
 
-                <!-- New Product Details Link -->
+                <!-- Step 13: Product Details -->
                 <p>
                     <a href="{{ url_for('product_details', product_id=product.id) }}"
                        class="shop-btn">
@@ -171,10 +184,12 @@
             {% endfor %}
 
         </div>
+
     </section>
 
     <!-- Shopping Cart -->
     <section id="cart">
+
         <h2>Your Shopping Cart</h2>
 
         <p>Review your grocery items before checkout.</p>
@@ -188,6 +203,7 @@
             <div id="cartItems"></div>
 
             <div class="cart-summary">
+
                 <h3>
                     Subtotal:
                     $<span id="cartSubtotal">0.00</span> CAD
@@ -198,9 +214,11 @@
                         class="clear-btn">
                     Clear Cart
                 </button>
+
             </div>
 
         </div>
+
     </section>
 
     <!-- Checkout -->
@@ -220,6 +238,7 @@
                 <form id="checkoutForm">
 
                     <div class="form-group">
+
                         <label for="deliveryAddress">
                             Delivery Address
                         </label>
@@ -231,14 +250,17 @@
                             maxlength="300"
                             placeholder="Enter your delivery address"
                             required></textarea>
+
                     </div>
 
                     <div class="form-group">
+
                         <label for="paymentMethod">
                             Payment Method
                         </label>
 
                         <select id="paymentMethod" required>
+
                             <option value="">
                                 Select Payment Method
                             </option>
@@ -254,15 +276,24 @@
                             <option value="interac_demo">
                                 Interac (Demo Only)
                             </option>
+
                         </select>
+
                     </div>
 
+                    <p class="payment-note">
+                        This is a student project.
+                        No real payments are processed.
+                    </p>
+
                     <div class="checkout-total">
+
                         <h3>
                             Order Total:
                             $<span id="checkoutTotal">0.00</span>
                             CAD
                         </h3>
+
                     </div>
 
                     <button type="submit"
@@ -277,11 +308,13 @@
                        aria-live="polite"></p>
 
                 </form>
+
             </div>
 
         {% else %}
 
             <div class="checkout-container">
+
                 <h3>Login Required</h3>
 
                 <p>
@@ -301,6 +334,7 @@
                         Register here
                     </a>
                 </p>
+
             </div>
 
         {% endif %}
@@ -328,6 +362,7 @@
             <p>
                 Thank you for shopping with FreshCart!
             </p>
+
         </div>
 
     </section>
@@ -337,7 +372,7 @@
         <p>FreshCart - CP317 Group 17 Project</p>
     </footer>
 
-    <!-- Request token used for checkout -->
+    <!-- Request token used when placing orders -->
     <input type="hidden"
            id="csrfToken"
            value="{{ csrf_token }}">

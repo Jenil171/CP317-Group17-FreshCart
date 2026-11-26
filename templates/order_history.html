@@ -1,0 +1,326 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>My Orders - FreshCart</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+
+    <style>
+        /* Order History Page */
+        .order-history-section {
+            max-width: 1050px;
+            margin: 0 auto;
+        }
+
+        .order-history-card {
+            background-color: white;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 25px;
+            margin-top: 25px;
+        }
+
+        .order-history-header {
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 20px;
+            border-bottom: 1px solid #ddd;
+            padding-bottom: 15px;
+        }
+
+        .order-history-header h3 {
+            color: #2e7d32;
+            margin-top: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .order-history-header p {
+            margin: 8px 0;
+        }
+
+        .order-history-status {
+            color: #2e7d32;
+            font-weight: bold;
+        }
+
+        .order-history-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+
+        .order-history-table th,
+        .order-history-table td {
+            border-bottom: 1px solid #ddd;
+            text-align: left;
+            padding: 12px;
+        }
+
+        .order-history-table th {
+            background-color: #e8f5e9;
+            color: #2e7d32;
+        }
+
+        .order-history-total {
+            margin-top: 20px;
+            font-weight: bold;
+            color: #2e7d32;
+            font-size: 18px;
+        }
+
+        .order-history-empty {
+            background-color: white;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 30px;
+            text-align: center;
+            margin-top: 25px;
+        }
+
+        .order-history-empty p {
+            margin-bottom: 25px;
+        }
+
+        /* Allow the extra navigation link */
+        nav {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 12px;
+        }
+
+        nav a {
+            margin-left: 0;
+        }
+
+        .welcome-user {
+            color: white;
+        }
+
+        .logout-form {
+            margin: 0;
+        }
+
+        .logout-btn {
+            background-color: white;
+            color: #2e7d32;
+            border: none;
+            border-radius: 5px;
+            padding: 10px 15px;
+            cursor: pointer;
+        }
+
+        @media (max-width: 600px) {
+            .order-history-card {
+                padding: 15px;
+            }
+
+            .order-history-table {
+                font-size: 13px;
+            }
+
+            .order-history-table th,
+            .order-history-table td {
+                padding: 8px 5px;
+            }
+        }
+    </style>
+
+</head>
+
+<body>
+
+    <!-- Header -->
+    <header>
+
+        <h1>FreshCart</h1>
+
+        <nav>
+
+            <a href="{{ url_for('home') }}">
+                Home
+            </a>
+
+            <a href="{{ url_for('home') }}#products">
+                Products
+            </a>
+
+            <a href="{{ url_for('home') }}#cart">
+                Cart
+            </a>
+
+            <a href="{{ url_for('home') }}#checkout">
+                Checkout
+            </a>
+
+            <a href="{{ url_for('my_orders') }}">
+                My Orders
+            </a>
+
+            <span class="welcome-user">
+                Welcome, {{ customer_name }}!
+            </span>
+
+            <form action="{{ url_for('logout') }}"
+                  method="POST"
+                  class="logout-form">
+
+                <input type="hidden"
+                       name="csrf_token"
+                       value="{{ csrf_token }}">
+
+                <button type="submit"
+                        class="logout-btn">
+                    Logout
+                </button>
+
+            </form>
+
+        </nav>
+
+    </header>
+
+    <!-- Customer Orders -->
+    <section class="order-history-section">
+
+        <h2>My Order History</h2>
+
+        <p>
+            View your previous grocery orders,
+            purchased items, totals, and order status.
+        </p>
+
+        {% if orders %}
+
+            {% for order in orders %}
+
+                <div class="order-history-card">
+
+                    <div class="order-history-header">
+
+                        <div>
+                            <h3>
+                                Order #{{ order.order_id }}
+                            </h3>
+
+                            <p>
+                                <strong>Order Date:</strong>
+                                {{ order.date }}
+                            </p>
+
+                            <p>
+                                <strong>Payment Method:</strong>
+
+                                {% if order.payment_method == "cash" %}
+                                    Cash on Delivery
+                                {% elif order.payment_method == "card_demo" %}
+                                    Card (Demo)
+                                {% elif order.payment_method == "interac_demo" %}
+                                    Interac (Demo)
+                                {% else %}
+                                    {{ order.payment_method }}
+                                {% endif %}
+                            </p>
+                        </div>
+
+                        <div>
+                            <p>
+                                <strong>Order Status:</strong>
+                                <span class="order-history-status">
+                                    {{ order.status }}
+                                </span>
+                            </p>
+                        </div>
+
+                    </div>
+
+                    <!-- Ordered Products -->
+                    <table class="order-history-table">
+
+                        <thead>
+                            <tr>
+                                <th scope="col">Product</th>
+                                <th scope="col">Quantity</th>
+                                <th scope="col">Price Each</th>
+                                <th scope="col">Item Total</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            {% for item in order["items"] %}
+
+                                <tr>
+                                    <td>
+                                        {{ item.product_name }}
+                                    </td>
+
+                                    <td>
+                                        {{ item.quantity }}
+                                    </td>
+
+                                    <td>
+                                        ${{ "%.2f"|format(item.price) }}
+                                    </td>
+
+                                    <td>
+                                        ${{ "%.2f"|format(
+                                            item.quantity * item.price
+                                        ) }}
+                                    </td>
+                                </tr>
+
+                            {% endfor %}
+
+                        </tbody>
+
+                    </table>
+
+                    <p class="order-history-total">
+                        Order Total:
+                        ${{ "%.2f"|format(order.total) }} CAD
+                    </p>
+
+                </div>
+
+            {% endfor %}
+
+        {% else %}
+
+            <!-- No Previous Orders -->
+            <div class="order-history-empty">
+
+                <h3>No Orders Found</h3>
+
+                <p>
+                    You have not placed any grocery orders yet.
+                </p>
+
+                <a href="{{ url_for('home') }}#products"
+                   class="shop-btn">
+                    Start Shopping
+                </a>
+
+            </div>
+
+        {% endif %}
+
+    </section>
+
+    <!-- Footer -->
+    <footer>
+        <p>FreshCart - CP317 Group 17 Project</p>
+    </footer>
+
+</body>
+</html>
