@@ -87,15 +87,55 @@ def main():
 
     INSTANCE_DIR.mkdir(exist_ok=True)
 
-    (INSTANCE_DIR / "admin_email.txt").write_text(
-        admin_email,
+    # Keep existing administrator accounts
+    admin_file = INSTANCE_DIR / "admin_email.txt"
+    existing_admins = set()
+
+    if admin_file.exists():
+        existing_admins = {
+            line.strip().lower()
+            for line in admin_file.read_text(
+                encoding="utf-8"
+            ).splitlines()
+            if line.strip()
+            and not line.lstrip().startswith("#")
+        }
+
+    # Optionally add an existing registered account
+    additional_admin = input(
+        "Additional existing administrator email (optional): "
+    ).strip().lower()
+
+    if additional_admin:
+        with sqlite3.connect(DATABASE) as conn:
+            registered = conn.execute(
+                "SELECT 1 FROM customers WHERE lower(email) = ?",
+                (additional_admin,)
+            ).fetchone()
+
+        if registered:
+            existing_admins.add(additional_admin)
+        else:
+            print(
+                "That additional email is not registered; "
+                "it was not added."
+            )
+
+    existing_admins.add(admin_email)
+
+    admin_file.write_text(
+        "\n".join(sorted(existing_admins)) + "\n",
         encoding="utf-8"
     )
 
     print("\nDemo account setup complete!")
     print("--------------------------------")
     print("Customer email:", customer_email)
-    print("Administrator email:", admin_email)
+    print("Demo administrator email:", admin_email)
+    print(
+        "Configured administrator emails:",
+        ", ".join(sorted(existing_admins))
+    )
     print("Passwords have been securely hashed in the database.")
     print("Remember the passwords you entered.")
     print("--------------------------------")

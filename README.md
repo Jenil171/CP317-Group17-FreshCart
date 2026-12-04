@@ -73,6 +73,7 @@ convenient online grocery shopping experience.
 - Login session management
 - CSRF protection
 - Administrator access restrictions
+- Support for multiple administrator accounts
 - Customer-specific order access
 - Private configuration files
 
@@ -181,12 +182,15 @@ Run:
 The script initializes the local database and
 creates two demo accounts.
 
+It also allows an existing registered administrator
+to be added to the administrator list.
+
 Enter one password for the customer account and
 a different password for the administrator account.
 
 Each password must contain at least 8 characters.
 
-The terminal hides password characters while typing.
+Password characters will not appear while typing.
 
 ### Step 6: Start the Website
 
@@ -279,40 +283,81 @@ Run:
 
     python setup_demo_accounts.py
 
-The script creates the accounts if they do not exist.
+The script creates the demo accounts if they
+do not already exist.
 
-If the accounts already exist, the script updates
-their password hashes.
+If they already exist, the script updates their
+password hashes.
 
-It configures the administrator email in:
+It adds the demo administrator email to:
 
 instance/admin_email.txt
+
+Existing administrator emails are preserved.
+
+You can add an existing registered administrator
+when the script asks for an optional additional email.
+
+The file supports multiple administrators, with
+one email address on each line.
+
+Changing administrator permissions does not change
+the account's login password.
 
 Passwords are hashed using Werkzeug before storage.
 
 Important:
 
 - Use test-only passwords.
-- Do not use personal account passwords.
+- Do not use personal passwords.
 - Do not upload private credentials to GitHub.
 - Running the script again updates the demo passwords.
-- The setup script is intended for local evaluation.
+- Other administrator passwords remain unchanged.
+- The script is intended for local evaluation.
 
-The evaluator should create their own demo passwords
+The evaluator should choose their own demo passwords
 when running the setup script.
 
-## 9. How to Use FreshCart
+## 9. Multiple Administrator Accounts
+
+FreshCart supports more than one administrator.
+
+Administrator email addresses are stored in:
+
+instance/admin_email.txt
+
+Each administrator email must be written on a
+separate line.
+
+Example:
+
+    admin1@example.com
+    admin2@example.com
+
+Every administrator must have a registered FreshCart
+account and use their own login password.
+
+After signing in, an authorized administrator can
+access the Admin Dashboard and manage orders.
+
+Administrator access does not bypass the normal
+login and password verification process.
+
+The instance folder must remain private and must
+not be uploaded to GitHub.
+
+## 10. How to Use FreshCart
 
 ### Customer Shopping Process
 
 1. Open FreshCart in a browser.
 2. Log in with the demo customer account.
 3. Browse the grocery catalogue.
-4. Search or filter products if needed.
+4. Search or filter products.
 5. Select a product to view its details.
 6. Add products to the shopping cart.
 7. Adjust product quantities.
-8. Review the shopping cart total.
+8. Review the cart total.
 9. Proceed to checkout.
 10. Enter a test delivery address.
 11. Select a simulated payment method.
@@ -324,18 +369,18 @@ when running the setup script.
 ### Administrator Order Management
 
 1. Log out of the customer account.
-2. Log in with the demo administrator account.
+2. Log in with an authorized administrator account.
 3. Open Admin Dashboard.
-4. Review the list of customer orders.
+4. Review customer orders.
 5. Select an order for status management.
-6. Choose an allowed status update.
+6. Choose an allowed status.
 7. Save the update.
-8. Confirm that the new status appears.
+8. Confirm the new status appears.
 
-The customer can log in again to view the updated
+The customer can log in again and see the updated
 order status under My Orders.
 
-## 10. Order Status Tracking
+## 11. Order Status Tracking
 
 FreshCart uses four main delivery stages:
 
@@ -344,7 +389,7 @@ FreshCart uses four main delivery stages:
 3. Out for Delivery
 4. Delivered
 
-The system also supports an additional status:
+The system also supports:
 
 - Cancelled
 
@@ -362,12 +407,12 @@ Out for Delivery -> Delivered
 
 Delivered and Cancelled are final statuses.
 
-The administrator updates order statuses manually.
+Administrators update order statuses manually.
 
-Customers can view the latest saved status in
-their My Orders page.
+Customers can view the latest saved status
+on their My Orders page.
 
-## 11. Payment Methods
+## 12. Payment Methods
 
 FreshCart supports simulated checkout methods:
 
@@ -382,7 +427,7 @@ No real banking or payment card details are required.
 
 FreshCart is an educational demonstration system.
 
-## 12. Testing
+## 13. Testing
 
 FreshCart was tested during Sprint 3 using
 manual functional and integration testing.
@@ -406,13 +451,15 @@ The tested functions included:
 
 All 12 planned Sprint 3 integration tests passed.
 
-The demo customer and administrator accounts were
-also tested locally after setup.
+The demo customer and administrator accounts
+were tested locally after setup.
 
-A fresh-install test should be completed before
-the final project submission.
+The multiple-administrator update should also
+be tested before final submission.
 
-## 13. Known Limitations
+A fresh-install test is recommended.
+
+## 14. Known Limitations
 
 FreshCart is an educational prototype.
 
@@ -422,16 +469,16 @@ Current limitations include:
 - Card and Interac payments are simulated.
 - Delivery status updates are manual.
 - No GPS-based delivery tracking.
-- Product data comes from a sample catalogue.
+- Product data uses a sample catalogue.
 - Inventory is not automatically reduced after checkout.
 - The application runs locally using Flask.
 - Production deployment has not been completed.
 
-## 14. Security and Privacy
+## 15. Security and Privacy
 
-FreshCart includes the following basic protections:
+FreshCart includes:
 
-- Password hashing with Werkzeug
+- Password hashing using Werkzeug
 - CSRF protection
 - Login session management
 - Administrator authorization
@@ -448,10 +495,10 @@ The following files and folders must remain private:
 
 These are excluded from GitHub using .gitignore.
 
-The project has not undergone a full production
+FreshCart has not undergone a full production
 security audit and is intended for academic use.
 
-## 15. GitHub Repository
+## 16. GitHub Repository
 
 FreshCart source code:
 
@@ -468,13 +515,13 @@ The repository contains:
 
 The repository is private.
 
-The evaluator must be granted access to the
-repository or provided with the clean source ZIP.
+The evaluator must have repository access
+or receive the clean source-code ZIP.
 
 Private local database and configuration files
 are not included in the submitted source code.
 
-## 16. Final Project Information
+## 17. Final Project Information
 
 Course: CP317A - Software Engineering
 
@@ -486,17 +533,17 @@ University: Wilfrid Laurier University
 
 ### Project Summary
 
-FreshCart combines frontend development, backend
-processing, database management, testing, and basic
-security features into a functional grocery ordering
-system.
+FreshCart combines frontend development,
+backend processing, database management,
+testing, and basic security features into
+a functional grocery ordering system.
 
-Customers can browse products, manage their shopping
-carts, place orders, and track order statuses.
+Customers can browse products, manage carts,
+place orders, and track order statuses.
 
-Administrators can review orders, update delivery
-statuses, and cancel eligible orders.
+Administrators can review orders, update
+delivery statuses, and cancel eligible orders.
 
 FreshCart demonstrates the software engineering
-process through planning, implementation, testing,
-and final system delivery.
+process through planning, implementation,
+testing, and final system delivery.

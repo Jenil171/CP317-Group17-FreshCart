@@ -279,20 +279,30 @@ def valid_csrf_token(token):
 # Admin identification and authorization
 # --------------------------------------------------
 
-def get_admin_email():
+def get_admin_emails():
+    """Read administrator emails, one per line.
 
+    Older installations with one email remain supported.
+    Blank lines and comments are ignored.
+    """
     if not ADMIN_FILE.exists():
-        return ""
+        return set()
 
-    return ADMIN_FILE.read_text().strip().lower()
+    return {
+        line.strip().lower()
+        for line in ADMIN_FILE.read_text(
+            encoding="utf-8"
+        ).splitlines()
+        if line.strip()
+        and not line.lstrip().startswith("#")
+    }
 
 
 def is_admin():
-
     customer_id = session.get("customer_id")
-    admin_email = get_admin_email()
+    admin_emails = get_admin_emails()
 
-    if not customer_id or not admin_email:
+    if not customer_id or not admin_emails:
         return False
 
     # Verify the logged-in account against the database
@@ -305,7 +315,7 @@ def is_admin():
 
     return (
         customer is not None
-        and customer["email"].lower() == admin_email
+        and customer["email"].strip().lower() in admin_emails
     )
 
 
@@ -326,7 +336,7 @@ def admin_required(function):
 
 
 # --------------------------------------------------
-# Homepage with automatic admin dashboard option
+# Homepage
 # --------------------------------------------------
 
 @app.route("/")
@@ -339,7 +349,6 @@ def home():
             ORDER BY id
         """).fetchall()
 
-    # NEW: Check whether the current user is the admin
     admin_access = is_admin()
 
     return render_template(
@@ -352,7 +361,7 @@ def home():
 
 
 # --------------------------------------------------
-# Step 13 - Product Details
+# Product details
 # --------------------------------------------------
 
 @app.route("/product/<int:product_id>")
@@ -378,7 +387,7 @@ def product_details(product_id):
 
 
 # --------------------------------------------------
-# Step 14 - Customer Order History
+# Customer order history
 # --------------------------------------------------
 
 @app.route("/my-orders")
@@ -401,7 +410,6 @@ def my_orders():
             session.clear()
             return redirect(url_for("login"))
 
-        # Return orders belonging only to this customer
         saved_orders = conn.execute("""
             SELECT order_id, created_at, total,
                    status, payment_method
@@ -439,7 +447,7 @@ def my_orders():
 
 
 # --------------------------------------------------
-# Step 16 - Admin Order Dashboard
+# Admin order dashboard
 # --------------------------------------------------
 
 @app.route("/admin/orders")
@@ -489,7 +497,7 @@ def admin_orders():
 
 
 # --------------------------------------------------
-# Step 16 - Update order statuses
+# Update order statuses
 # --------------------------------------------------
 
 @app.route(
@@ -566,7 +574,7 @@ def update_order_status(order_id):
 
 
 # --------------------------------------------------
-# Step 17 - Customer registration
+# Customer registration
 # --------------------------------------------------
 
 @app.route("/register", methods=["GET", "POST"])
@@ -647,7 +655,7 @@ def register():
 
 
 # --------------------------------------------------
-# Step 17 - Customer Login
+# Customer login
 # --------------------------------------------------
 
 @app.route("/login", methods=["GET", "POST"])
@@ -689,8 +697,6 @@ def login():
         session["customer_name"] = customer["full_name"]
         session["csrf_token"] = secrets.token_hex(32)
 
-        # Return to the homepage.
-        # The homepage automatically checks admin permission.
         return redirect(url_for("home"))
 
     registered = request.args.get("registered") == "1"
