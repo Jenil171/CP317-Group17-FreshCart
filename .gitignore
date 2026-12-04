@@ -1,20 +1,26 @@
 
 # Python virtual environment
 .venv/
+venv/
 
-# Python temporary files
+# Python cache
 __pycache__/
 *.pyc
+*.pyo
 
-# Local database and private configuration
-freshcart.db
-freshcart.db-journal
-freshcart.db-wal
-freshcart.db-shm
+# Private configuration
 instance/
+.env
+.env.*
 
-# Mac files
+# Local SQLite databases
+*.db
+*.sqlite
+*.sqlite3
+
+# macOS files
 .DS_Store
 
-# Local environment variables
-.env
+# Editor and temporary files
+.vscode/
+*.log
